@@ -1,0 +1,13 @@
+# R session dumps - not part of the project
+.RData
+.Rhistory
+.Rproj.user/
+
+# knitr / rmarkdown intermediates
+*.knit.md
+*.utf8.md
+figure/
+*_files/
+*.tex
+*.log
+*.aux

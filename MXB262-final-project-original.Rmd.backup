@@ -1,0 +1,400 @@
+---
+title: "Final project MXB262"
+author: "Izaz Ahamed Inthikhab Nafih"
+date: "2025-06-04"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+######################################################################################################################
+
+Disclaimer:
+
+This analysis project is being conducted with a commitment to academic rigour and objective inquiry. The research aims to explore statistical relationships and policy implications based on available data and does not intend to promote, endorse, or refute any particular political agenda, ideology, or party. All findings are presented solely for the purpose of analysis and discussion and reflect an independent, data-driven perspective.
+
+######################################################################################################################
+
+
+This project embarks on analysing the relationship between economic prosperity and the safety of the citizens of the United States of America and thereupon extrapolating if future crime rates will take a dip. The initial objective is to show that crime rates in the country are thus planting a seed of interest in the audience, and the upcoming plots are the fertiliser and the water to make that seed into a tree of thoughts and other ideas. After planting importance and interest in the minds of the audience, we move on to accessing the actual relationship of median household incomes and crime activity per 100 individuals and finally show the audience if the current administration imposed a new tax code with tax reliefs, which may cause the crime rates to either slow the rate of change, halt or even come down.
+
+Target audience – general public
+
+Audience: social policy researchers, opposition party members, economists, and law enforcement lawmakers.
+
+Aim – To depict that financial capability correlates with crime.
+    - To see which administration is trying to fight crime via reducing taxes.
+    
+    
+VISUALS
+
+visualisation 1 – bar plot of total crime vs year.
+
+visualisation 2-A choropleth of crime per 100 individuals depending on each state.
+
+visualisation 3 – a translucent box plot with a scatter plot of tax rates in 2023 and 2025
+
+
+VISUALISATION 1 
+
+The first plot is a simple bar chart depicting the rise of crimes as time passes this is a good way of showing the importance of the remaining plots as it can help them determine one cause of crime and then see which administration was and is trying to lower crime indirectly via bringing taxes down.
+```{r crimevyear, message=FALSE, warning=FALSE, echo = TRUE}
+ 
+library(readxl)
+library(dplyr)
+library(ggplot2)
+library(stringr)
+library(scales)
+
+#total column or fallback to row sum of offenses
+find_or_calculate_total <- function(df, year) {
+  # Trying to find "Total Offenses" column via grep
+  match_col <- grep("(?i)^total[[:space:][:punct:]]*offenses?$", names(df), value = TRUE)
+  
+  if (length(match_col) >= 1) {
+    message("Using detected column in ", year, ": ", match_col[1])
+    return(sum(as.numeric(df[[match_col[1]]]), na.rm = TRUE))
+  } else {
+    message("No 'Total Offenses' column found in ", year, ". Summing all numeric offense columns from column 9 onward.")
+    offense_cols <- df[, 9:ncol(df)]
+    numeric_cols <- offense_cols[, sapply(offense_cols, is.numeric) | sapply(offense_cols, is.character)]
+    offense_matrix <- suppressWarnings(sapply(numeric_cols, as.numeric))
+    row_sums <- rowSums(offense_matrix, na.rm = TRUE)
+    return(sum(row_sums, na.rm = TRUE))
+  }
+}
+
+#paths
+files <- list(
+  "2020" = read_excel("United_States_Offense_Type_by_Agency_2020.xls", skip = 4),
+  "2021" = read_excel("United_States_Offense_Type_by_Agency_2021.xls", skip = 4),
+  "2022" = read_excel("United_States_Offense_Type_by_Agency_2022.xlsx", skip = 4),
+  "2023" = read_excel("United_States_Offense_Type_by_Agency_2023.xlsx", skip = 4)
+)
+
+# Computing total crimes for every year
+year_totals <- lapply(names(files), function(year) {
+  df <- files[[year]]
+  total <- find_or_calculate_total(df, year)
+  return(data.frame(Year = year, TotalCrimes = total))
+})
+
+#plot altogether
+plot_data <- bind_rows(year_totals)
+
+ggplot(plot_data, aes(x = Year, y = TotalCrimes)) +
+  geom_col(fill = "steelblue") +
+  scale_y_continuous(
+    labels = label_number(scale = 1e-6, suffix = "M"),
+    name = "Total Crimes Reported (Millions)"
+  ) +
+  labs(
+    title = "Total Crimes in the U.S. from Year (2020–2023)",
+    x = "Year"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+
+```
+
+ENCODING
+
+PLOT TYPE
+
+A simple bar plot is ideal in this case, as this is the initial plot for the audience, and since our target audience (the general public) are simple Joes, complicated plot types may either just confuse them or make them lose interest due to the visual cognitive overload.
+
+COLOURS
+
+The colour was chosen according to the administration in office during the years (the Democrats, the Biden administration), since this would add some relevance to the ruling government.
+
+AXES
+
+Independent variable (X axis) – time in years was chosen since it is a good enough interval and time frame to judge and see the increase in crime. 
+
+Dependent variable (Y axis) – Total crimes reported in millions are and with a +5 interval is perfect since the lowest crime year in this plot (2020) is within 1/3 of the entire axis, thus making enough room for the other years to show a constant-like increase with enough space and yet also showing its own significant value (7.5 million)
+
+GRIDS
+
+Grids were eliminated since we want to show the increase alone, as this plot is only to draw the attention and keep the audience interested, not to pinpoint the exact value, as it may seem pointless.
+
+DECODING
+
+The main goal of plotting this is achieved, which was giving a simple idea while building interest and not overcomplicating with fancy plots.However, there may be some biases since the rise or fall of the crime rates during the previous administration (Trump administration) cannot be seen to judge if they were on the rise or the dip.
+
+
+
+VISUALISATION 2
+
+The second plot is one of the main plots; this includes 2 choropleths which, side by side, compare the relationship of total crime per 100 people and the median household income. Both of these variables are dependent on state.This is part of the visualisation where, after building interest in the audience, the audience is made to think a little further, thus slowly giving more visual stress so that the audience handles it over time.
+
+```{r crimevincome, echo=FALSE, fig.width=20, fig.height=6.5, message=FALSE, warning=FALSE, echo = TRUE}
+# ---- Load Libraries ----
+library(readr)
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(ggplot2)
+library(tigris)
+library(sf)
+library(patchwork)
+library(readxl)
+
+options(tigris_use_cache = TRUE)
+
+
+#Loading and wrangling the data
+crime_data <- read_excel("United_States_Offense_Type_by_Agency_2023.xlsx", skip = 5, col_names = FALSE)
+names(crime_data)[1] <- "StateRaw"
+names(crime_data)[4] <- "Population"
+names(crime_data)[6] <- "Total_Offenses"
+
+crime_clean <- crime_data %>%
+  fill(StateRaw, .direction = "down") %>%
+  mutate(State = str_to_title(StateRaw)) %>%
+  filter(!is.na(Total_Offenses), !is.na(Population)) %>%
+  mutate(
+    Total_Offenses = as.numeric(Total_Offenses),
+    Population = as.numeric(Population)
+  ) %>%
+  filter(str_detect(State, "^[A-Za-z ]+$"))
+
+crime_summary <- crime_clean %>%
+  group_by(State) %>%
+  summarise(
+    Total_Crimes = sum(Total_Offenses, na.rm = TRUE),
+    Population = sum(Population, na.rm = TRUE),
+    Crime_Rate_Per_100 = round((Total_Crimes / Population) * 100, 2)
+  )
+
+
+header_row_income <- read_csv("US_State_Median_Household_Income_2023.csv", n_max = 1, col_names = FALSE)
+income_data <- read_csv("US_State_Median_Household_Income_2023.csv", skip = 1, col_names = c("Name", "2023"))
+
+
+
+#merging with geometry
+us_states <- states(cb = TRUE, resolution = "20m") %>% st_as_sf()
+us_states$NAME <- str_to_title(us_states$NAME)
+
+map_data_crime <- inner_join(us_states, crime_summary, by = c("NAME" = "State")) %>%
+  filter(!NAME %in% c("Alaska", "Hawaii", "Puerto Rico"))
+
+map_data_income <- inner_join(us_states, income_data, by = c("NAME" = "Name")) %>%
+  filter(!NAME %in% c("Alaska", "Hawaii", "Puerto Rico"))
+
+
+#Crime Rate Map
+crime_rate_map <- ggplot(map_data_crime) +
+  geom_sf(aes(fill = Crime_Rate_Per_100), color = "white", size = 0.4) +
+  scale_fill_viridis_c(
+    option = "plasma",
+    direction = -1,
+    name = "Crimes per 100",
+    limits = c(0, 3.5),
+    breaks = pretty(map_data_crime$Crime_Rate_Per_100, n = 4),
+    guide = guide_colorbar(direction = "horizontal",
+                           barwidth = unit(8, "cm"),
+                           barheight = unit(0.5, "cm"))
+  ) +
+  coord_sf(expand = FALSE) +
+  labs(title = "Crime Rate per 100 individuals (2023)") +
+  theme_void(base_size = 16) +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 18, margin = margin(b = -80)), # Reduced space below title
+    legend.position = c(0.7, -0.08),
+    legend.title = element_text(size = 12),
+    legend.text = element_text(size = 8),
+    plot.margin = margin(10, 20, 10, 20)
+  )
+
+
+#Median Income Map
+income_map <- ggplot(map_data_income) +
+  geom_sf(aes(fill = `2023`), color = "white", size = 0.4) +
+  scale_fill_viridis_c(
+    option = "plasma",
+    direction = 1,
+    name = "Median Income ($)",
+    limits = c(40000, 110000),
+    breaks = pretty(c(40000, 110000), n = 3),
+    guide = guide_colorbar(direction = "horizontal",
+                           barwidth = unit(8, "cm"),
+                           barheight = unit(0.5, "cm"))
+  ) +
+  coord_sf(expand = FALSE) +
+  labs(title = "Median Household Income (2023)") +
+  theme_void(base_size = 16) +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 18, margin = margin(b = -80)), # Reduced space below title
+    legend.position = c(0.7, -0.08),
+    legend.title = element_text(size = 12),
+    legend.text = element_text(size = 8),
+    plot.margin = margin(10, 20, 10, 20)
+  )
+
+
+#Combine Plots with Patchwork
+(crime_rate_map + income_map) +
+  plot_layout(widths = c(1, 1), guides = "auto")
+```
+
+ENCODING
+
+PLOT TYPE
+
+Choropleth maps were chosen for this project because they offer a straightforward way to compare data across different states. Since both crime and income vary significantly by location, displaying this information directly on a U.S. map makes the patterns more visible and easier to understand. Most viewers are already familiar with the shapes and positions of states, which helps them interpret the visuals quickly without needing to read through detailed figures or compare chart elements. This approach is especially effective for the intended audience—general members of the public, local leaders, and policymakers—who may not have formal data training. The goal was to keep the visualisations clear and accessible, so even a quick glance would communicate the core message.
+
+COLOURS
+
+Since we are dealing with a spatial plot, the choice of colour is an important factor since it acts as a quantity; therefore, to give a good picture with the least possible visual stress, the viridis colour palette was used as it aligns with perceptual psychology. Furthermore, this palette fits well with our target audience, as the common public is a wide audience, and visually impaired people too will definitely be included in the category.Apart from the palette itself, some other changes were made to cause less visual stress and help the audience easily capture the similarity in the two maps.The crime rate map uses the plasma palette reversed, which aligns with normal psychology, as darker colours tend to emphasise negativity.The income map retains the default plasma scale direction, where higher median household income is shown in bright yellow and lower income in dark purple, reflecting the notion that bright equals wealth.
+
+GRID AND POSITIONING
+
+Grids were removed since they serve no purpose in this plot, as the borders in the maps are enough for the audience to identify each state.The maps are positioned very close to each other since there are fifty states in the USA and there are forty-eight in this map, the remaining two being offshore states; therefore, having distance may cause misreadings, as when analysing from state to state, the audience may forget the location of the state when switching maps.
+
+LEGENDS AND GRIDLINES
+
+Even though there are no traditional axes like in bar charts, the legends play a key role in helping the audience understand the data. They were placed neatly below each map and spaced out clearly to make them easy to read. For the crime map, the color scale ranges from 0 to 3.5 crimes per 100 people, while the income map shows values from $40,000 to $110,000 covering the typical range seen across U.S. states. These scales were chosen using R’s pretty() function to keep the number intervals easy to follow.
+
+DECODING
+
+The maps do a good job working together, sending out a powerful message that states areas with lower median income tend to have higher crime rates, which becomes clear by placing crime and income side-by-side in the same visual format; it's easy to compare patterns across the country. Viewers can quickly notice how certain regions—especially in the South—tend to have both higher crime rates and lower household incomes.The layout above gives an audience the ability to build their own form of understanding without deep statistical knowledge. The choice of color palettes (plasma and viridis) draws attention to the extremes while keeping the visuals easy on the eyes.Together, the maps succeed in highlighting geographic inequality in a way that’s both accessible and informative. They make the data feel more immediate and relevant to real-world communities and policies, especially for viewers who might not regularly engage with charts or technical reports.
+
+
+
+VISUALISATION 3
+
+The relevancy to this project explores the relationship between state income levels and crime rates across the U.S., simultaneously investigating whether tax cuts serve as governmental strategies of the two administrations to reduce crime as a side effect, with the main effect being increased quality of life. Through the visual analysis of top income tax rates in 2023 and 2025 using carefully designed box plots, the plot aims to uncover how economic policies, particularly those influenced by differing political administrations, might correlate with changes in public safety. This analysis provides a perspective for understanding complex economic and policy dynamics.
+
+```{r tax_rates, fig.width=20, fig.height=10, message=FALSE, warning=FALSE, echo = TRUE}
+library(ggplot2)
+library(dplyr)
+library(readxl)
+library(stringr)
+library(tidyr)
+library(grid)
+library(zoo)  
+
+#load 2023 Data
+df_2023 <- read_excel("State-Individual-Income-Tax-Rates-and-Brackets-2015-2023-fv.xlsx", sheet = "2023")
+df_2023 <- df_2023[-1, ]
+colnames(df_2023)[1:2] <- c("State", "Rate")
+df_2023$State <- zoo::na.locf(df_2023$State)
+df_2023$Rate <- as.numeric(df_2023$Rate)
+df_2023 <- df_2023 %>%
+  group_by(State) %>%
+  summarise(Rate_2023 = max(Rate, na.rm = TRUE))
+
+#load 2025 Data 
+df_2025 <- read_excel("2025-State-Individual-Income-Tax-Rates-and-Brackets-2025.xlsx", sheet = "Sheet1")
+df_2025 <- df_2025[-1, ]
+colnames(df_2025)[1:2] <- c("State", "Rate")
+df_2025$State <- zoo::na.locf(df_2025$State)
+df_2025$Rate <- as.numeric(df_2025$Rate)
+df_2025 <- df_2025 %>%
+  group_by(State) %>%
+  summarise(Rate_2025 = max(Rate, na.rm = TRUE))
+
+#merge only matching states
+tax_compare <- inner_join(df_2023, df_2025, by = "State")
+
+# ---- Reshape for Plotting ----
+tax_long <- tax_compare %>%
+  pivot_longer(cols = starts_with("Rate"),
+               names_to = "Year",
+               values_to = "Rate") %>%
+  mutate(Year = recode(Year, "Rate_2023" = "2023", "Rate_2025" = "2025"))
+
+#Plot the vis
+ggplot(tax_long, aes(x = Year, y = Rate)) +
+  geom_jitter(aes(color = Year), width = 0.2, alpha = 0.5, size = 3) +
+  geom_boxplot(aes(fill = Year), alpha = 0.3, color = "black", width = 0.4, outlier.shape = NA) +
+  scale_color_manual(values = c("2023" = "steelblue", "2025" = "red")) +
+  scale_fill_manual(values = c("2023" = "steelblue", "2025" = "red")) +
+  scale_y_continuous(name = "Top Income Tax Rate (%)") +
+  scale_x_discrete(name = "Tax Year") +
+  labs(title = "Distribution of State Income Tax Rates (2023 vs 2025)") +
+  theme_minimal(base_size = 16) +
+  theme(
+    plot.title = element_text(hjust = 0.5, size = 22, face = "bold"),
+    axis.text.x = element_text(size = 18),
+    axis.title.x = element_text(size = 18),
+    legend.title = element_text(size = 20),
+    legend.text = element_text(size = 18),
+    legend.key.size = unit(2.5, "cm"),
+    legend.spacing.y = unit(1.2, "cm"),
+    legend.box.margin = margin(20, 20, 20, 20),
+    legend.position = "right"
+  )
+```
+
+ENCODING
+
+PLOT TYPE
+
+This comparison uses boxplots to show how top income tax rates differ across the U.S. states in the years 2023 and 2025. The side-by-side layout makes it easy to compare changes over time and notice patterns in state tax policies.
+
+The box plots were made translucent since opaque box plots have this bad habit of hiding data in this way. The scatter plot also helps to identify outliers and other variations and patterns.
+
+COLOURS
+
+Two distinct but soft colours—blue for 2023 and red for 2025—were chosen to highlight the different administrations in office during that specific time.
+
+blue – The Biden administration
+
+red – The Trump administration
+
+This colour coding allows the audience to not only see changes in tax rates alone but also to consider how those changes may be influenced by broader shifts in political leadership or fiscal ideology. By incorporating political color coding, this plot encourages deeper reflection on how governance may shape tax policy trends without being overtly partisan or detracting from the main visual message.
+
+GRIDS AND POSITIONING
+
+The years are clearly separated along the x-axis, and each data point is slightly jittered within its group. This prevents overlap and ensures that viewers can distinguish individual states. Vertical gridlines are removed to reduce unwanted visual noise, while horizontal lines remain faint to help viewers estimate tax percentages without overwhelming the chart visually.
+
+LEGEND AND GRID LINES
+
+The legend is simple and intuitive, placed on the right side of the plot to label the two years without pulling focus. The use of gridlines is subtle; horizontal guides are included to help track y-axis values, but they don’t interfere with the main message of the plot. Furthermore, the legends are kept to be small enough to let the audience figure out the reason behind the colour code but also big enough for them to read and process the reason behind the colour code. The overall structure is minimalistic, supporting readability and direct comparison.
+
+DECODING
+After building reason and interest in the audience mind in the two previous plots its come to the point where the audience needs to pay the most attention and thinking power to uncover hidden patterns in this plot.
+
+At first glance, this plot might look like just another tax comparison. But if you take a moment to sit with it, there’s a quiet story unfolding.In both 2023 and 2025, the median income tax rates haven’t really changed all that much. That might seem like nothing’s happening but dig a little deeper, and you’ll see something more telling. In 2025, there’s a noticeable spread more states are pushing their top tax rates closer to zero. That’s not a coincidence — that’s policy in motion.Some states are clearly moving toward low-tax or even no-tax strategies, while others are staying in that middle lane. It's like watching the country split into two mindsets: one group thinking “let’s ease the tax burden,” and the other sticking with “let’s hold the line.”.It seems that the current administration is not just attempting to lower tax rates it seems that they are trying to abolish income tax as a whole.
+
+Just a few months before the 2025 presidential elections, and especially during the main debates among the candidates (Kamala Harris and Donald Trump), it was noticed that the two candidates had different ideas for the country's economic revenue.
+
+Donald Trump – Revenue via tariffs on foreign imported goods
+
+Kamala Harris – A tax-based revenue system.
+
+Here is a video where CNBC describes it. 
+
+https://www.youtube.com/watch?v=YYeFQda6uzM.
+
+Through examining these plots, the audience may come to the conclusion or a similar one where
+
+-Crime is on the rise.
+-Low-income states tend to have more crime, thus proving that financial struggle is a main factor that promotes crime.
+-The current administration is trying to abolish tax, which, as a side effect, may lower crime rates.
+#######################################################################################################################
+
+DATASETS USED
+
+1ST PLOT
+https://cde.ucr.cjis.gov/LATEST/webapp/#/pages/downloads (for 2020,2021,2022 and 2023)
+
+2ND PLOT
+https://cde.ucr.cjis.gov/LATEST/webapp/#/pages/downloads (for 2023)
+https://fred.stlouisfed.org/release/tables?rid=249&eid=259515
+(File will also be attached since sometimes its produces a corrupted file)
+
+3RD PLOT 
+https://taxfoundation.org/data/all/state/state-income-tax-rates-2023/ (2023 dataset)
+https://taxfoundation.org/data/all/state/state-income-tax-rates/ (2025 dataset)
+(some of the tax rates were inconsistant in the datasets therefor the rates which both had were only used)
+
+#######################################################################################################################
